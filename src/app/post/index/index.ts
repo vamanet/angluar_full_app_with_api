@@ -1,5 +1,6 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { finalize } from 'rxjs';
 
 import { Post } from '../post';
 import { PostService } from '../post-service';
@@ -13,25 +14,29 @@ import { PostService } from '../post-service';
 export class Index implements OnInit {
   postService = inject(PostService);
 
-  posts: Post[] = [];
-  error: string | null = null;
-  loading = true;
+  posts = signal<Post[]>([]);
+  error = signal<string | null>(null);
+  loading = signal(true);
 
   ngOnInit(): void {
     console.log('IndexComponent ngOnInit - fetching posts...');
-    this.postService.getPosts().subscribe({
-      next: (data: Post[]) => {
-        this.posts = data;
-        this.loading = false;
-        console.log('Posts loaded:', data);
-        console.log(`Total posts: ${data.length}`);
-      },
-      error: (err: any) => {
-        console.error('Error fetching posts:', err);
-        this.error = `Failed to load posts: ${err.message || err.status}`;
-        this.loading = false;
-      }
-    });
+    this.postService.getPosts()
+      .pipe(finalize(() => this.loading.set(false)))
+      .subscribe({
+        next: (data: Post[]) => {
+          this.posts.set(data);
+          console.log('Posts loaded:', data);
+          console.log(`Total posts: ${data.length}`);
+        },
+        error: (err: unknown) => {
+          console.error('Error fetching posts:', err);
+          const errorMessage = err instanceof Error
+            ? err.message
+            : 'Unable to fetch posts from API';
+
+          this.error.set(`Failed to load posts: ${errorMessage}`);
+        }
+      });
   }
 }
 
